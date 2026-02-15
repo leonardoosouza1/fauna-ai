@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   fauna:
     build:
@@ -28,3 +26,4 @@ services:
       - XLA_FLAGS=--xla_gpu_autotune_level=2
     stdin_open: true
     tty: true
+    command: python -m src.main --port 8765

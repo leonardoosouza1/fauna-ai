@@ -37,4 +37,4 @@ RUN pip freeze > /tmp/constraints.txt && \
 
 WORKDIR /app
 
-CMD ["bash"]
+

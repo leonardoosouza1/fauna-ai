@@ -1,35 +1,66 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from '/vite.svg'
-import './App.css'
+import { useEffect } from "react";
+import { Layout } from "./components/layout/Layout.tsx";
+import { Sidebar } from "./components/layout/Sidebar.tsx";
+import { ConfigPanel } from "./components/layout/ConfigPanel.tsx";
+import { WorldCanvas } from "./components/world/WorldCanvas.tsx";
+import { socketService } from "./services/socket.ts";
+import {
+  useStore,
+  type AgentData,
+  type SimMetrics,
+  type SimStatus,
+} from "./store/simulationStore.ts";
 
-function App() {
-  const [count, setCount] = useState(0)
-
-  return (
-    <>
-      <div>
-        <a href="https://vite.dev" target="_blank">
-          <img src={viteLogo} className="logo" alt="Vite logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <h1>Vite + React</h1>
-      <div className="card">
-        <button onClick={() => setCount((count) => count + 1)}>
-          count is {count}
-        </button>
-        <p>
-          Edit <code>src/App.tsx</code> and save to test HMR
-        </p>
-      </div>
-      <p className="read-the-docs">
-        Click on the Vite and React logos to learn more
-      </p>
-    </>
-  )
+interface StatusPayload {
+  status: SimStatus;
 }
 
-export default App
+interface UpdatePayload {
+  step: number;
+  agents: AgentData[];
+  metrics: SimMetrics;
+}
+
+function App() {
+  const { setStatus, updateState } = useStore();
+
+  useEffect(() => {
+    // Connect socket
+    socketService.connect();
+
+    // Listeners
+    socketService.on("connect", () => {
+      console.log("Socket connected");
+    });
+
+    socketService.on("status:change", (data: unknown) => {
+      const payload = data as StatusPayload;
+      setStatus(payload.status);
+    });
+
+    socketService.on("sim:update", (data: unknown) => {
+      const payload = data as UpdatePayload;
+      updateState({
+        step: payload.step,
+        agents: payload.agents,
+        metrics: payload.metrics || {},
+      });
+    });
+
+    return () => {
+      socketService.disconnect();
+    };
+  }, [setStatus, updateState]);
+
+  return (
+    <Layout>
+      <Sidebar />
+      <div className="flex-1 relative h-full">
+        <ConfigPanel />
+        <WorldCanvas />
+      </div>
+    </Layout>
+  );
+}
+
+export default App;

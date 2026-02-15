@@ -6,14 +6,15 @@ Usa apenas a stdlib do Python (sem Flask/FastAPI).
 """
 
 
-import http.server
-import json
-import os
+import asyncio
 import threading
 import logging
-import mimetypes
+import json
 from pathlib import Path
-from typing import Callable, Any
+from typing import Callable, Any, Optional
+
+import socketio
+from aiohttp import web
 
 logger = logging.getLogger("fauna.server")
 
@@ -36,81 +37,109 @@ if not STATIC_DIR:
     STATIC_DIR = Path("/tmp/empty_static")
     STATIC_DIR.mkdir(exist_ok=True)
 
-class DashboardHandler(http.server.SimpleHTTPRequestHandler):
-    """Handler HTTP que serve o dashboard React e API da simulação."""
 
-    def __init__(self, *args, data_provider=None, **kwargs):
-        self.data_provider = data_provider
-        super().__init__(*args, directory=str(STATIC_DIR), **kwargs)
+# Setup Socket.IO
+sio = socketio.AsyncServer(async_mode='aiohttp', cors_allowed_origins='*')
+app = web.Application()
+sio.attach(app)
 
-    def do_GET(self):
-        if self.path.startswith("/api/"):
-            self._handle_api()
-        else:
-            # SPA fallback: se arquivo não existe, serve index.html
-            filepath = STATIC_DIR / self.path.lstrip("/")
-            if not filepath.exists() and not self.path.startswith("/assets"):
-                 self.path = "/index.html"
-            super().do_GET()
+# Global callbacks (set via start_server)
+_data_provider = {
+    "get_state": lambda: {},
+    "get_agent": lambda id: {"error": "Not initialized"},
+}
 
-    def _handle_api(self):
-        """Roteamento simples de API."""
-        try:
-            if self.path == "/api/state":
-                data = self.data_provider["get_state"]()
-            elif self.path.startswith("/api/agent/"):
-                agent_id = int(self.path.split("/")[-1])
-                data = self.data_provider["get_agent"](agent_id)
-            else:
-                self.send_error(404, "Endpoint not found")
-                return
+# ── Events ──
 
-            response = json.dumps(data).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Cache-Control", "no-cache")
-            self.end_headers()
-            self.wfile.write(response)
+@sio.event
+async def connect(sid, environ):
+    # logger.info(f"Client connected: {sid}")
+    # Enviar estado inicial imediatamente
+    try:
+        state = _data_provider["get_state"]()
+        await sio.emit('init', state, to=sid)
+    except Exception as e:
+        logger.error(f"Error in connect: {e}")
 
-        except Exception as e:
-            logger.error(f"API Error: {e}")
-            self.send_error(500, str(e))
+@sio.event
+async def disconnect(sid):
+    pass
+    # logger.info(f"Client disconnected: {sid}")
 
-    def log_message(self, format, *args):
-        pass
+@sio.event
+async def request_agent(sid, agent_id):
+    """Frontend pede detalhes de um agente específico."""
+    try:
+        data = _data_provider["get_agent"](int(agent_id))
+        await sio.emit('agent_details', data, to=sid)
+    except Exception as e:
+        logger.error(f"Error serving agent {agent_id}: {e}")
+        await sio.emit('agent_details', {"error": str(e)}, to=sid)
+
+# ── Static Files ──
+
+async def index(request):
+    """Serve index.html para qualquer rota (SPA)."""
+    index_path = STATIC_DIR / 'index.html'
+    if not index_path.exists():
+        return web.Response(text="Frontend not built.", status=404)
+    return web.FileResponse(index_path)
+
+# Configurar rotas estáticas se existirem
+if (STATIC_DIR / 'assets').exists():
+    app.router.add_static('/assets', path=STATIC_DIR / 'assets', name='assets')
+
+# Fallback para SPA (qualquer outra rota vai pro index)
+app.router.add_get('/', index)
+app.router.add_get('/{tail:.*}', index)
 
 
-def create_handler(data_provider: dict):
-    """Factory para injetar data_provider no handler."""
-    class Handler(DashboardHandler):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, data_provider=data_provider, **kwargs)
-    return Handler
+# ── Server Runner ──
 
+class ServerController:
+    """Controlador para interagir com o servidor rodando em outra thread."""
+    def __init__(self, loop):
+        self.loop = loop
+
+    def broadcast(self, event: str, data: dict):
+        """Envia evento para todos os clientes de forma thread-safe."""
+        if not self.loop.is_closed():
+            asyncio.run_coroutine_threadsafe(
+                sio.emit(event, data), self.loop
+            )
+
+def _run_loop(port, loop):
+    """Função interna que roda o loop do aiohttp."""
+    asyncio.set_event_loop(loop)
+    try:
+        web.run_app(app, port=port, loop=loop, print=None, access_log=None)
+    except Exception as e:
+        logger.error(f"Server loop error: {e}")
 
 def start_dashboard_server(
     port: int = 8765,
     get_state_callback: Callable[[], dict] = None,
     get_agent_callback: Callable[[int], dict] = None,
-) -> threading.Thread:
+) -> ServerController:
     """
-    Inicia servidor com callbacks para acesso à memória da simulação.
+    Inicia servidor Socket.IO em uma thread separada.
+    Retorna um controller para enviar broadcasts.
     """
-    data_provider = {
-        "get_state": get_state_callback,
-        "get_agent": get_agent_callback,
-    }
+    global _data_provider
+    if get_state_callback:
+        _data_provider["get_state"] = get_state_callback
+    if get_agent_callback:
+        _data_provider["get_agent"] = get_agent_callback
 
-    handler = create_handler(data_provider)
-    server = http.server.HTTPServer(("0.0.0.0", port), handler)
-
-    thread = threading.Thread(
-        target=server.serve_forever,
+    loop = asyncio.new_event_loop()
+    t = threading.Thread(
+        target=_run_loop,
+        args=(port, loop),
         daemon=True,
-        name="fauna-dashboard",
+        name="socketio-server"
     )
-    thread.start()
-    logger.info(f"🌐 Dashboard API: http://localhost:{port}")
+    t.start()
+    
+    logger.info(f"🚀 Socket.IO Server running on port {port}")
+    return ServerController(loop)
 
-    return thread
