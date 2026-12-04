@@ -213,6 +213,7 @@ def build_observation(
     visual_ranges: Array,
     fovs: Array,
     num_neighbors: int = DEFAULT_NUM_NEIGHBORS,
+    world_bounds: float = 500.0,
 ) -> Array:
     """
     Constrói vetor de observação completo para um agente (v2).
@@ -256,7 +257,8 @@ def build_observation(
     
     # 3. Ambiente
     env_obs = sense_environment(
-        own_pos, biomass_c4, biomass_c3, cover_density, water_mask, scent_map
+        own_pos, biomass_c4, biomass_c3, cover_density, water_mask, scent_map,
+        world_bounds=world_bounds
     )
     
     # Concatenar
@@ -285,6 +287,7 @@ def build_all_observations(
     visual_ranges: Array,
     fovs: Array,
     num_neighbors: int = DEFAULT_NUM_NEIGHBORS,
+    world_bounds: float = 500.0,
 ) -> Array:
     """
     Vetorização vmap de build_observation.
@@ -297,7 +300,7 @@ def build_all_observations(
             idx, positions, velocities, energies, ages, is_active,
             species_ids, masses, max_energies, reproductive_cooldowns, sexes,
             biomass_c4, biomass_c3, cover_density, water_mask, scent_map,
-            visual_ranges, fovs, num_neighbors
+            visual_ranges, fovs, num_neighbors, world_bounds
         )
         
     return jax.vmap(_single)(indices)

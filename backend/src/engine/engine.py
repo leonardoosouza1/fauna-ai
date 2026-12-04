@@ -101,7 +101,7 @@ class SimulationEngine:
         
         # Activate Agents
         self.world = activate_agents_multispecies(
-            self.world, self.sp_arrays, world_bounds=500.0, rng=self.world.rng
+            self.world, self.sp_arrays, world_bounds=100.0, rng=self.world.rng
         )
         
         # 4. Hidden States
@@ -236,7 +236,8 @@ def simulation_step_logic(
         env.biomass_c4, env.biomass_c3, env.cover_density, season_phase, rng
     )
     scent_map = update_scent_map(
-        env.scent_map, pos, meta.is_active, meta.species_id
+        env.scent_map, pos, meta.is_active, meta.species_id,
+        world_bounds=100.0
     )
 
     # 2. Sensors
@@ -245,7 +246,8 @@ def simulation_step_logic(
         meta.species_id, meta.mass, meta.max_energy, meta.reproductive_cooldown, meta.sex,
         c4, c3, cover, env.water_mask, scent_map,
         sp_arrays["visual_range"], sp_arrays["fov_degrees"],
-        num_neighbors=num_neighbors
+        num_neighbors=num_neighbors,
+        world_bounds=100.0
     )
 
     # 3. Brain
@@ -263,12 +265,13 @@ def simulation_step_logic(
         sp_arrays["max_speed"],
         water_mask=env.water_mask,
         dt=dt,
-        world_bounds=500.0,
+        world_bounds=100.0,
     )
 
     # 5. Herbivory
     energy_gained_herb, new_c4, new_c3 = consume_vegetation(
-        c4, c3, new_pos, meta.is_active, meta.species_id, meta.mass
+        c4, c3, new_pos, meta.is_active, meta.species_id, meta.mass,
+        world_bounds=100.0
     )
 
     # 6. Predation
@@ -313,7 +316,5 @@ def simulation_step_logic(
              "temp": temperature,
     }
     
-    return new_world, new_h_inter, new_h_command, metrics
-
     return new_world, new_h_inter, new_h_command, metrics
 

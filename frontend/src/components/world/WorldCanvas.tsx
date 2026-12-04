@@ -16,16 +16,19 @@ const AgentMesh: React.FC<{ agents: AgentData[] }> = ({ agents }) => {
         // For now assume max 2000
         
         agents.forEach((agent, i) => {
-            dummy.position.set(agent.x - 250, 0.5, agent.y - 250); // Center world
-            dummy.scale.setScalar(2); // Make them bigger for visibility
-            dummy.updateMatrix();
-            meshRef.current!.setMatrixAt(i, dummy.matrix);
-            
-            // Color based on species (simple logic)
-            const color = agent.sp === 1 ? new THREE.Color("orange") : 
-                          agent.sp === 2 ? new THREE.Color("brown") :
-                          new THREE.Color("red");
-            meshRef.current!.setColorAt(i, color);
+          dummy.position.set(agent.x - 50, 0.5, agent.y - 50); // Center world (0..100 -> -50..50)
+          dummy.scale.setScalar(0.75); // Slightly smaller for tighter world
+          dummy.updateMatrix();
+          meshRef.current!.setMatrixAt(i, dummy.matrix);
+
+          // Color based on species (simple logic)
+          const color =
+            agent.sp === 1
+              ? new THREE.Color("orange")
+              : agent.sp === 2
+                ? new THREE.Color("brown")
+                : new THREE.Color("red");
+          meshRef.current!.setColorAt(i, color);
         });
         
         meshRef.current.count = agents.length;
@@ -43,11 +46,15 @@ const AgentMesh: React.FC<{ agents: AgentData[] }> = ({ agents }) => {
 
 const Terrain: React.FC = () => {
     return (
-         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.1, 0]}>
-             <planeGeometry args={[500, 500]} />
-             <meshStandardMaterial color="#1a2e1a" />
-             <gridHelper args={[500, 50]} position={[0, 0.1, 0]} rotation={[Math.PI/2, 0, 0]} />
-         </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.1, 0]}>
+        <planeGeometry args={[100, 100]} />
+        <meshStandardMaterial color="#1a2e1a" />
+        <gridHelper
+          args={[100, 20]}
+          position={[0, 0.1, 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+        />
+      </mesh>
     );
 }
 
@@ -58,26 +65,33 @@ export const WorldCanvas: React.FC = () => {
     // Background color based on time/season could go here
     
     return (
-        <div className="w-full h-full bg-black relative">
-            <Canvas camera={{ position: [0, 300, 300], fov: 45, far: 2000 }}>
-                <color attach="background" args={['#050505']} />
-                <fog attach="fog" args={['#050505', 200, 1000]} />
-                
-                <OrbitControls maxPolarAngle={Math.PI / 2.1} />
-                <ambientLight intensity={0.5} />
-                <directionalLight position={[50, 100, 50]} intensity={1} castShadow />
-                
-                <Stars radius={300} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />
-                
-                <Terrain />
-                <axesHelper args={[50]} />
-                <AgentMesh agents={agents} />
-                
-            </Canvas>
-            
-            <div className="absolute top-4 right-4 text-white/50 text-xs font-mono pointer-events-none">
-                CAM: Orbit (LMB+Drag) | Zoom (Scroll)
-            </div>
+      <div className="w-full h-full bg-black relative">
+        <Canvas camera={{ position: [0, 60, 60], fov: 45, far: 500 }}>
+          <color attach="background" args={["#050505"]} />
+          <fog attach="fog" args={["#050505", 40, 200]} />
+
+          <OrbitControls maxPolarAngle={Math.PI / 2.1} />
+          <ambientLight intensity={0.5} />
+          <directionalLight position={[50, 100, 50]} intensity={1} castShadow />
+
+          <Stars
+            radius={300}
+            depth={50}
+            count={5000}
+            factor={4}
+            saturation={0}
+            fade
+            speed={1}
+          />
+
+          <Terrain />
+          <axesHelper args={[50]} />
+          <AgentMesh agents={agents} />
+        </Canvas>
+
+        <div className="absolute top-4 right-4 text-white/50 text-xs font-mono pointer-events-none">
+          CAM: Orbit (LMB+Drag) | Zoom (Scroll)
         </div>
+      </div>
     );
 };

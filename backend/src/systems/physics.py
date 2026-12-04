@@ -80,6 +80,9 @@ def apply_forces(
     # Por enquanto, assumir que ambiente cuida disso ou física simplificada ignora.
     # (Futuro: SDF da água para colisão)
 
+    new_position = jnp.nan_to_num(new_position, nan=0.0)
+    new_velocity = jnp.nan_to_num(new_velocity, nan=0.0)
+
     # Mascarar agentes inativos
     active_mask = is_active[:, None].astype(DTYPE_STORE)
     new_position = new_position * active_mask

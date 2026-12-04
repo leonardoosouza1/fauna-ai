@@ -40,6 +40,13 @@ function App() {
 
     socketService.on("sim:update", (data: unknown) => {
       const payload = data as UpdatePayload;
+      console.log("Received update:", payload); // Debug logging
+      if (payload.agents && payload.agents.length > 0) {
+        console.log("First agent:", payload.agents[0]);
+      } else {
+        console.warn("Update received but no agents:", payload);
+      }
+
       updateState({
         step: payload.step,
         agents: payload.agents,
